@@ -69,5 +69,59 @@ Open your browser and navigate to `http://127.0.0.1:8000`.
 - `GET /`: Serves the web-based UI.
 - `POST /summarize`: Accepts a JSON body `{"dialogue": "your text here"}` and returns a summary.
 
+## ROUGE Evaluation
+
+Evaluate the already fine-tuned local checkpoint on the complete, held-out
+SAMSum test split. This does not train or save model weights. From the project
+root, install the evaluation dependencies into the project environment:
+
+```powershell
+.\venv\Scripts\Activate.ps1
+pip install torch transformers sentencepiece rouge-score
+python evaluate_rouge.py
+```
+
+By default, the script loads `saved_summary_model/`, reads
+`data/samsum-test.csv`, and writes `rouge_results.json` and
+`rouge_predictions.csv` in the project root. Use `--device cpu` or
+`--device cuda` to select an inference device (`--device auto` selects CUDA
+when available and CPU otherwise); use `--batch-size` to control inference
+batching. The script checks the expected 819 test examples, unique IDs, split
+isolation against train and validation, and exact prediction-to-reference ID
+alignment. Empty generations and decoding failures stop evaluation with an
+error rather than producing partial scores.
+The repository does not include an upstream dataset checksum/version manifest;
+the local CSVs have the standard SAMSum split sizes and disjoint IDs, but the
+script cannot independently authenticate their upstream origin.
+
+Notebook versions are available in [`notebook/`](./notebook/):
+`evaluate_rouge.ipynb` embeds the evaluator and
+`test_evaluate_rouge.ipynb` embeds its sanity tests. Run from the repository
+root (or keep the notebook under the project so it can locate the data files).
+
+The test dialogues and references use the notebook's normalization
+(whitespace and HTML-tag cleanup, then lowercase). Dialogues are tokenized
+with the training settings (max length 512, max-length padding, truncation);
+references use the training target settings (max length 150, max-length
+padding, truncation), with `-100` label padding restored before decoding.
+Generation mirrors `app.py`: `num_beams=4`, `max_length=150`, and
+`early_stopping=True`. Sampling is disabled (`do_sample=False`, the
+Transformers default used by the API); `max_new_tokens` is not set.
+
+ROUGE-1 measures unigram overlap, ROUGE-2 bigram overlap, and ROUGE-L
+longest-common-subsequence overlap. The evaluator uses the recognized
+`rouge-score` implementation with Porter stemming enabled and its default
+case-insensitive tokenization. Corpus results use
+`rouge_score.scoring.BootstrapAggregator`'s standard aggregate, reporting its
+mid F1 estimate both as a 0–1 score and a percentage. The CSV includes each
+example's F1 values alongside its ID, dialogue, normalized reference, and
+generated summary. The JSON records the checkpoint, split, generation
+settings, metric configuration, and relevant package versions.
+
+**Scores:** Not reported yet. Evaluation has not completed in the current
+environment because its Python environments do not have the required model
+and metric packages installed. Run `python evaluate_rouge.py` successfully to
+produce the measured results; no ROUGE values are assumed or hardcoded here.
+
 ## License
 MIT
